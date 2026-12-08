@@ -184,6 +184,7 @@ export function StorefrontClient({
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | null>(null);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [inspectProduct, setInspectProduct] = useState<ProductItem | null>(null);
+  const [zoomImage, setZoomImage] = useState<{ src: string; alt: string } | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<OrderRecord | null>(null);
 
   // Orders & Auth form states
@@ -225,6 +226,18 @@ export function StorefrontClient({
     }, 6500);
     return () => clearInterval(timer);
   }, [banners.length]);
+
+  useEffect(() => {
+    if (!zoomImage && !inspectProduct) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (zoomImage) setZoomImage(null);
+        else setInspectProduct(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zoomImage, inspectProduct]);
 
   function toast(msg: string, kind: 'info' | 'success' | 'error' = 'info') {
     const id = Date.now() + Math.random();
@@ -2201,7 +2214,11 @@ export function StorefrontClient({
       {/* ==================== PRODUCT DETAIL MODAL ==================== */}
       {inspectProduct && (
         <div className="backdrop" onClick={() => setInspectProduct(null)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            style={{ width: 'min(720px, 100%)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="panel-head">
               <h3 style={{ margin: 0, fontSize: '0.98rem' }}>{inspectProduct.name}</h3>
               <button
@@ -2213,11 +2230,50 @@ export function StorefrontClient({
               </button>
             </div>
             <div className="panel-body" style={{ display: 'grid', gap: 12 }}>
-              <img
-                src={inspectProduct.imageUrl}
-                alt={inspectProduct.name}
-                style={{ width: '100%', maxHeight: 240, objectFit: 'cover', borderRadius: 10 }}
-              />
+              <div
+                onClick={() =>
+                  setZoomImage({ src: inspectProduct.imageUrl, alt: inspectProduct.name })
+                }
+                title="Click to view full-screen image"
+                style={{
+                  position: 'relative',
+                  background: '#f4f4f2',
+                  borderRadius: 10,
+                  overflow: 'hidden',
+                  cursor: 'zoom-in',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <img
+                  src={inspectProduct.imageUrl}
+                  alt={inspectProduct.name}
+                  style={{
+                    width: '100%',
+                    height: 'auto',
+                    maxHeight: '58vh',
+                    objectFit: 'contain',
+                    display: 'block',
+                  }}
+                />
+                <span
+                  style={{
+                    position: 'absolute',
+                    right: 10,
+                    bottom: 10,
+                    background: 'rgba(15, 23, 42, 0.72)',
+                    color: '#fff',
+                    fontSize: '0.72rem',
+                    fontWeight: 600,
+                    padding: '4px 9px',
+                    borderRadius: 999,
+                    pointerEvents: 'none',
+                  }}
+                >
+                  Click for full screen
+                </span>
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="mono" style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
                   SKU: {inspectProduct.sku} &bull; {inspectProduct.color} &bull; {inspectProduct.size}
@@ -2271,6 +2327,72 @@ export function StorefrontClient({
                 {inspectProduct.stock === 0 ? 'Out of Stock' : 'Add 1 Carton to Wholesale Cart'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== FULLSCREEN IMAGE LIGHTBOX ==================== */}
+      {zoomImage && (
+        <div
+          onClick={() => setZoomImage(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1200,
+            background: 'rgba(10, 12, 16, 0.92)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+            cursor: 'zoom-out',
+          }}
+        >
+          <button
+            type="button"
+            aria-label="Close full screen image"
+            onClick={() => setZoomImage(null)}
+            style={{
+              position: 'fixed',
+              top: 16,
+              right: 16,
+              background: 'rgba(255, 255, 255, 0.16)',
+              color: '#fff',
+              border: '1px solid rgba(255, 255, 255, 0.28)',
+              borderRadius: 999,
+              width: 40,
+              height: 40,
+              fontSize: '1.35rem',
+              lineHeight: 1,
+              cursor: 'pointer',
+            }}
+          >
+            &times;
+          </button>
+          <img
+            src={zoomImage.src}
+            alt={zoomImage.alt}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: '94vw',
+              maxHeight: '86vh',
+              width: 'auto',
+              height: 'auto',
+              objectFit: 'contain',
+              borderRadius: 8,
+              cursor: 'default',
+            }}
+          />
+          <div
+            style={{
+              marginTop: 12,
+              color: '#e2e8f0',
+              fontSize: '0.88rem',
+              fontWeight: 600,
+              textAlign: 'center',
+            }}
+          >
+            {zoomImage.alt}
           </div>
         </div>
       )}
