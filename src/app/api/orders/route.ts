@@ -138,7 +138,7 @@ export async function POST(req: Request) {
       if (line.qty > line.prod.stock) {
         return NextResponse.json(
           {
-            error: `Insufficient stock for ${line.prod.sku}: requested ${line.qty}, available ${line.prod.stock} carton(s).`,
+            error: `Insufficient stock for ${line.prod.sku}. Please reduce quantity or contact us for bulk indent.`,
           },
           { status: 400 }
         );

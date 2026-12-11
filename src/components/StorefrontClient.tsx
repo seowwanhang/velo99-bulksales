@@ -350,7 +350,7 @@ export function StorefrontClient({
     const nextQty = (existing ? existing.qty : 0) + qty;
     if (nextQty > product.stock) {
       toast(
-        `Insufficient stock — Only ${product.stock} carton(s) available for ${product.sku}`,
+        `Requested quantity for ${product.sku} exceeds current availability. Please reduce quantity or contact us for bulk indent.`,
         'error'
       );
       return;
@@ -369,7 +369,10 @@ export function StorefrontClient({
       return;
     }
     if (nextQty > product.stock) {
-      toast(`Insufficient stock — Max ${product.stock} carton(s) available`, 'error');
+      toast(
+        'Requested quantity exceeds current availability. Please reduce quantity or contact us for bulk indent.',
+        'error'
+      );
       return;
     }
     setCart((prev) =>
@@ -735,7 +738,7 @@ export function StorefrontClient({
                               <span className="mono">{p.sku}</span>
                               <span>&bull; {p.cbm.toFixed(2)} m&sup3;</span>
                               <span className={`stock-pill ${st}`} style={{ padding: '1px 7px' }}>
-                                {st} ({p.stock})
+                                {p.stock === 0 ? 'Out of Stock' : st === 'HEALTHY' ? 'In Stock' : 'Low Stock'}
                               </span>
                             </div>
                           </div>
@@ -1206,7 +1209,7 @@ export function StorefrontClient({
                       <img src={p.imageUrl} alt={p.name} loading="lazy" />
                       <div className="card-badges">
                         <span className={`stock-pill ${status}`}>
-                          {status} &bull; {p.stock} ctn
+                          {p.stock === 0 ? 'Out of Stock' : status === 'HEALTHY' ? 'In Stock' : 'Low Stock'}
                         </span>
                         <span className="cbm-pill mono">{p.cbm.toFixed(2)} m&sup3;</span>
                       </div>
@@ -1526,8 +1529,7 @@ export function StorefrontClient({
                             {product.name}
                           </div>
                           <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
-                            {product.sku} &bull; {(product.cbm * qty).toFixed(2)} m&sup3; &bull;
-                            Stock: {product.stock}
+                            {product.sku} &bull; {(product.cbm * qty).toFixed(2)} m&sup3;
                           </div>
                         </div>
                         <div style={{ textAlign: 'right' }}>
@@ -2281,7 +2283,11 @@ export function StorefrontClient({
                 <span
                   className={`stock-pill ${getStockStatus(inspectProduct.stock, inspectProduct.minStock)}`}
                 >
-                  {getStockStatus(inspectProduct.stock, inspectProduct.minStock)} ({inspectProduct.stock} ctn)
+                  {inspectProduct.stock === 0
+                    ? 'Out of Stock'
+                    : getStockStatus(inspectProduct.stock, inspectProduct.minStock) === 'HEALTHY'
+                      ? 'In Stock'
+                      : 'Low Stock'}
                 </span>
               </div>
               <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
