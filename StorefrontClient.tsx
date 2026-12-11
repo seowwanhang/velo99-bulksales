@@ -4,9 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   calculateOrderFinancials,
-  DEALER_TIERS,
   DealerTierId,
   formatRM,
+  getResolvedDealerTiers,
   getStockStatus,
 } from '@/lib/rules';
 
@@ -32,6 +32,12 @@ export interface StoreSettings {
   duitNowQrUrl: string;
   whatsappOrderNumber: string;
   notifyEmail: string;
+  platinumDiscountPct?: number;
+  goldDiscountPct?: number;
+  silverDiscountPct?: number;
+  standardDiscountPct?: number;
+  volumeBonus10Pct?: number;
+  volumeBonus20Pct?: number;
 }
 
 export interface HeroBannerItem {
@@ -178,6 +184,7 @@ export function StorefrontClient({
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | null>(null);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [inspectProduct, setInspectProduct] = useState<ProductItem | null>(null);
+  const [zoomImage, setZoomImage] = useState<{ src: string; alt: string } | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<OrderRecord | null>(null);
 
   // Orders & Auth form states
@@ -220,6 +227,18 @@ export function StorefrontClient({
     return () => clearInterval(timer);
   }, [banners.length]);
 
+  useEffect(() => {
+    if (!zoomImage && !inspectProduct) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (zoomImage) setZoomImage(null);
+        else setInspectProduct(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zoomImage, inspectProduct]);
+
   function toast(msg: string, kind: 'info' | 'success' | 'error' = 'info') {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, msg, kind }]);
@@ -227,8 +246,9 @@ export function StorefrontClient({
   }
 
   const isAdmin = user?.role === 'admin';
+  const resolvedTiers = useMemo(() => getResolvedDealerTiers(settings), [settings]);
   const activeTierId = (user?.tier || 'standard') as DealerTierId;
-  const activeTier = DEALER_TIERS[activeTierId] ?? DEALER_TIERS.standard;
+  const activeTier = resolvedTiers[activeTierId] ?? resolvedTiers.standard;
   const activeRegion = regions.find((r) => r.id === selectedRegionId) ?? regions[0] ?? null;
 
   const cartLines = useMemo(() => {
@@ -257,6 +277,12 @@ export function StorefrontClient({
         minOrderValue: settings.minOrderValue,
         freeDeliveryCbm: settings.freeDeliveryCbm,
         standardShippingFee: settings.standardShippingFee,
+        platinumDiscountPct: settings.platinumDiscountPct,
+        goldDiscountPct: settings.goldDiscountPct,
+        silverDiscountPct: settings.silverDiscountPct,
+        standardDiscountPct: settings.standardDiscountPct,
+        volumeBonus10Pct: settings.volumeBonus10Pct,
+        volumeBonus20Pct: settings.volumeBonus20Pct,
       },
       adminCustomDiscountRate:
         isAdmin && adminCustomDiscountPct !== ''
@@ -324,7 +350,7 @@ export function StorefrontClient({
     const nextQty = (existing ? existing.qty : 0) + qty;
     if (nextQty > product.stock) {
       toast(
-        `Insufficient stock — Only ${product.stock} carton(s) available for ${product.sku}`,
+        `Requested quantity for ${product.sku} exceeds current availability. Please reduce quantity or contact us for bulk indent.`,
         'error'
       );
       return;
@@ -343,7 +369,10 @@ export function StorefrontClient({
       return;
     }
     if (nextQty > product.stock) {
-      toast(`Insufficient stock — Max ${product.stock} carton(s) available`, 'error');
+      toast(
+        'Requested quantity exceeds current availability. Please reduce quantity or contact us for bulk indent.',
+        'error'
+      );
       return;
     }
     setCart((prev) =>
@@ -709,7 +738,7 @@ export function StorefrontClient({
                               <span className="mono">{p.sku}</span>
                               <span>&bull; {p.cbm.toFixed(2)} m&sup3;</span>
                               <span className={`stock-pill ${st}`} style={{ padding: '1px 7px' }}>
-                                {st} ({p.stock})
+                                {p.stock === 0 ? 'Out of Stock' : st === 'HEALTHY' ? 'In Stock' : 'Low Stock'}
                               </span>
                             </div>
                           </div>
@@ -862,9 +891,6 @@ export function StorefrontClient({
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     <a href={currentBanner.ctaHref} className="btn btn-primary">
                       {currentBanner.ctaLabel}
-                    </a>
-                    <a href="#dealer-tiers" className="btn btn-secondary">
-                      View Dealer Tier Discounts
                     </a>
                   </div>
                   {banners.length > 1 && (
@@ -1183,7 +1209,7 @@ export function StorefrontClient({
                       <img src={p.imageUrl} alt={p.name} loading="lazy" />
                       <div className="card-badges">
                         <span className={`stock-pill ${status}`}>
-                          {status} &bull; {p.stock} ctn
+                          {p.stock === 0 ? 'Out of Stock' : status === 'HEALTHY' ? 'In Stock' : 'Low Stock'}
                         </span>
                         <span className="cbm-pill mono">{p.cbm.toFixed(2)} m&sup3;</span>
                       </div>
@@ -1309,55 +1335,6 @@ export function StorefrontClient({
                   </article>
                 );
               })}
-            </div>
-          </div>
-        </section>
-
-        {/* Dealer Tiers */}
-        <section id="dealer-tiers" className="section">
-          <div className="container">
-            <div className="section-head">
-              <div>
-                <h2>Dealer Tier &amp; Volume Bonus Program</h2>
-                <p>
-                  Discounts apply automatically when signed in, and stack with volume bonuses up to
-                  20% OFF.
-                </p>
-              </div>
-            </div>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Dealer Tier</th>
-                    <th>Base Discount</th>
-                    <th>10+ Bikes (+2% Bonus)</th>
-                    <th>20+ Bikes (+3% Bonus)</th>
-                    <th>Default Credit Limit</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.values(DEALER_TIERS).map((tier) => (
-                    <tr key={tier.id}>
-                      <td>
-                        <span className={`tier-pill ${tier.id}`}>{tier.label}</span>
-                      </td>
-                      <td className="mono">
-                        <strong>{Math.round(tier.discountRate * 100)}% OFF</strong>
-                      </td>
-                      <td className="mono">
-                        {Math.round(Math.min(tier.discountRate + 0.02, 0.2) * 100)}% OFF
-                      </td>
-                      <td className="mono">
-                        <strong>
-                          {Math.round(Math.min(tier.discountRate + 0.03, 0.2) * 100)}% OFF
-                        </strong>
-                      </td>
-                      <td className="mono">{formatRM(tier.defaultCreditLimit)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
           </div>
         </section>
@@ -1552,8 +1529,7 @@ export function StorefrontClient({
                             {product.name}
                           </div>
                           <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
-                            {product.sku} &bull; {(product.cbm * qty).toFixed(2)} m&sup3; &bull;
-                            Stock: {product.stock}
+                            {product.sku} &bull; {(product.cbm * qty).toFixed(2)} m&sup3;
                           </div>
                         </div>
                         <div style={{ textAlign: 'right' }}>
@@ -2240,7 +2216,11 @@ export function StorefrontClient({
       {/* ==================== PRODUCT DETAIL MODAL ==================== */}
       {inspectProduct && (
         <div className="backdrop" onClick={() => setInspectProduct(null)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            style={{ width: 'min(720px, 100%)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="panel-head">
               <h3 style={{ margin: 0, fontSize: '0.98rem' }}>{inspectProduct.name}</h3>
               <button
@@ -2252,11 +2232,50 @@ export function StorefrontClient({
               </button>
             </div>
             <div className="panel-body" style={{ display: 'grid', gap: 12 }}>
-              <img
-                src={inspectProduct.imageUrl}
-                alt={inspectProduct.name}
-                style={{ width: '100%', maxHeight: 240, objectFit: 'cover', borderRadius: 10 }}
-              />
+              <div
+                onClick={() =>
+                  setZoomImage({ src: inspectProduct.imageUrl, alt: inspectProduct.name })
+                }
+                title="Click to view full-screen image"
+                style={{
+                  position: 'relative',
+                  background: '#f4f4f2',
+                  borderRadius: 10,
+                  overflow: 'hidden',
+                  cursor: 'zoom-in',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <img
+                  src={inspectProduct.imageUrl}
+                  alt={inspectProduct.name}
+                  style={{
+                    width: '100%',
+                    height: 'auto',
+                    maxHeight: '58vh',
+                    objectFit: 'contain',
+                    display: 'block',
+                  }}
+                />
+                <span
+                  style={{
+                    position: 'absolute',
+                    right: 10,
+                    bottom: 10,
+                    background: 'rgba(15, 23, 42, 0.72)',
+                    color: '#fff',
+                    fontSize: '0.72rem',
+                    fontWeight: 600,
+                    padding: '4px 9px',
+                    borderRadius: 999,
+                    pointerEvents: 'none',
+                  }}
+                >
+                  Click for full screen
+                </span>
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="mono" style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
                   SKU: {inspectProduct.sku} &bull; {inspectProduct.color} &bull; {inspectProduct.size}
@@ -2264,7 +2283,11 @@ export function StorefrontClient({
                 <span
                   className={`stock-pill ${getStockStatus(inspectProduct.stock, inspectProduct.minStock)}`}
                 >
-                  {getStockStatus(inspectProduct.stock, inspectProduct.minStock)} ({inspectProduct.stock} ctn)
+                  {inspectProduct.stock === 0
+                    ? 'Out of Stock'
+                    : getStockStatus(inspectProduct.stock, inspectProduct.minStock) === 'HEALTHY'
+                      ? 'In Stock'
+                      : 'Low Stock'}
                 </span>
               </div>
               <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
@@ -2310,6 +2333,72 @@ export function StorefrontClient({
                 {inspectProduct.stock === 0 ? 'Out of Stock' : 'Add 1 Carton to Wholesale Cart'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== FULLSCREEN IMAGE LIGHTBOX ==================== */}
+      {zoomImage && (
+        <div
+          onClick={() => setZoomImage(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1200,
+            background: 'rgba(10, 12, 16, 0.92)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+            cursor: 'zoom-out',
+          }}
+        >
+          <button
+            type="button"
+            aria-label="Close full screen image"
+            onClick={() => setZoomImage(null)}
+            style={{
+              position: 'fixed',
+              top: 16,
+              right: 16,
+              background: 'rgba(255, 255, 255, 0.16)',
+              color: '#fff',
+              border: '1px solid rgba(255, 255, 255, 0.28)',
+              borderRadius: 999,
+              width: 40,
+              height: 40,
+              fontSize: '1.35rem',
+              lineHeight: 1,
+              cursor: 'pointer',
+            }}
+          >
+            &times;
+          </button>
+          <img
+            src={zoomImage.src}
+            alt={zoomImage.alt}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: '94vw',
+              maxHeight: '86vh',
+              width: 'auto',
+              height: 'auto',
+              objectFit: 'contain',
+              borderRadius: 8,
+              cursor: 'default',
+            }}
+          />
+          <div
+            style={{
+              marginTop: 12,
+              color: '#e2e8f0',
+              fontSize: '0.88rem',
+              fontWeight: 600,
+              textAlign: 'center',
+            }}
+          >
+            {zoomImage.alt}
           </div>
         </div>
       )}
