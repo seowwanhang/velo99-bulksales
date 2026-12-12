@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   calculateOrderFinancials,
@@ -202,6 +202,35 @@ export function StorefrontClient({
   });
   const [busy, setBusy] = useState(false);
   const [toasts, setToasts] = useState<Array<{ id: number; msg: string; kind: string }>>([]);
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const lastScrollYRef = useRef(0);
+
+  // Auto-hide sticky header when scrolling down, smoothly reappear when scrolling up
+  useEffect(() => {
+    lastScrollYRef.current = window.scrollY;
+    const onScroll = () => {
+      const currentY = window.scrollY;
+      const delta = currentY - lastScrollYRef.current;
+
+      if (currentY < 120) {
+        setHeaderHidden(false);
+        lastScrollYRef.current = currentY;
+        return;
+      }
+
+      if (Math.abs(delta) < 8) return;
+
+      if (delta > 0) {
+        setHeaderHidden(true);
+      } else {
+        setHeaderHidden(false);
+      }
+      lastScrollYRef.current = currentY;
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // Hydrate cart from localStorage
   useEffect(() => {
@@ -623,8 +652,8 @@ export function StorefrontClient({
         </div>
       </div>
 
-      {/* Main Sticky Header */}
-      <header className="site-header">
+      {/* Main Sticky Header (auto-hides on scroll down, reappears on scroll up) */}
+      <header className={`site-header${headerHidden && !searchFocused ? ' header-hidden' : ''}`}>
         <div className="header-inner">
           <a href="#top" className="brand">
             <div className="brand-mark">{settings.logoText}</div>
