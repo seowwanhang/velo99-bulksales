@@ -41,6 +41,8 @@ export async function POST(req: Request) {
           stock,
           minStock: Math.max(1, Math.floor(Number(b.minStock ?? 8))),
           isNew: Boolean(b.isNew),
+          isPreOrder: Boolean(b.isPreOrder),
+          leadTimeDays: Math.max(1, Math.floor(Number(b.leadTimeDays ?? 30))),
           active: b.active !== false,
           imageUrl: String(b.imageUrl || '/images/bike-mtb.jpg').trim(),
           specs: String(b.specs || '').trim(),
@@ -101,6 +103,11 @@ export async function PUT(req: Request) {
           stock: nextStock,
           minStock: Math.max(1, Math.floor(Number(b.minStock ?? existing.minStock))),
           isNew: b.isNew !== undefined ? Boolean(b.isNew) : existing.isNew,
+          isPreOrder: b.isPreOrder !== undefined ? Boolean(b.isPreOrder) : existing.isPreOrder,
+          leadTimeDays:
+            b.leadTimeDays !== undefined
+              ? Math.max(1, Math.floor(Number(b.leadTimeDays) || 30))
+              : existing.leadTimeDays,
           active: b.active !== undefined ? Boolean(b.active) : existing.active,
           imageUrl: String(b.imageUrl || existing.imageUrl).trim(),
           specs: String(b.specs ?? existing.specs).trim(),

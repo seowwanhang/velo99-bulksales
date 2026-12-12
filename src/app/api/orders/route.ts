@@ -130,12 +130,12 @@ export async function POST(req: Request) {
       return { prod, qty };
     });
 
-    // Strict stock movement guard (inventory-alert-rules)
+    // Strict stock movement guard for ready-stock SKUs (Pre-Order items allowed regardless of warehouse stock)
     for (const line of lines) {
       if (!line.prod || !line.prod.active) {
         return NextResponse.json({ error: 'One or more products are unavailable.' }, { status: 400 });
       }
-      if (line.qty > line.prod.stock) {
+      if (!line.prod.isPreOrder && line.qty > line.prod.stock) {
         return NextResponse.json(
           {
             error: `Insufficient stock for ${line.prod.sku}. Please reduce quantity or contact us for bulk indent.`,
@@ -144,6 +144,12 @@ export async function POST(req: Request) {
         );
       }
     }
+
+    const preOrderLines = lines.filter((l) => l.prod?.isPreOrder);
+    const maxLeadDays = preOrderLines.reduce(
+      (max, l) => Math.max(max, l.prod?.leadTimeDays ?? 30),
+      0
+    );
 
     const dealerTier = user?.tier || 'standard';
     const adminCustomDiscountRate =
@@ -195,11 +201,18 @@ export async function POST(req: Request) {
 
     const orderNumber = `V99-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`;
 
-    // Atomic database transaction: verify stock again, deduct stock, write OUTBOUND logs, create order
+    // Atomic database transaction: verify ready-stock items, deduct ready stock, write OUTBOUND logs, create order
     const createdOrder = await prisma.$transaction(async (tx) => {
       for (const line of lines) {
         const fresh = await tx.product.findUnique({ where: { id: line.prod!.id } });
-        if (!fresh || line.qty > fresh.stock) {
+        if (!fresh) {
+          throw new Error(`INSUFFICIENT_STOCK:${line.prod!.sku}`);
+        }
+        if (fresh.isPreOrder) {
+          // Pre-order items are fulfilled from incoming shipment; do not push warehouse ready stock negative
+          continue;
+        }
+        if (line.qty > fresh.stock) {
           throw new Error(`INSUFFICIENT_STOCK:${line.prod!.sku}`);
         }
         const updated = await tx.product.update({
@@ -257,11 +270,17 @@ export async function POST(req: Request) {
           netProfit: fin.netProfit,
           profitMargin: fin.profitMargin,
           status: 'CONFIRMED',
+          notes:
+            preOrderLines.length > 0
+              ? `PRE-ORDER: Includes ${preOrderLines.length} pre-order SKU(s) — Est. lead time: ${maxLeadDays} days.`
+              : '',
           items: {
             create: lines.map((l) => ({
               productId: l.prod!.id,
               sku: l.prod!.sku,
-              productName: l.prod!.name,
+              productName: l.prod!.isPreOrder
+                ? `[PRE-ORDER · Est. ${l.prod!.leadTimeDays}d] ${l.prod!.name}`
+                : l.prod!.name,
               qty: l.qty,
               unitsPerCarton: l.prod!.unitsPerCarton,
               cbm: l.prod!.cbm,

@@ -817,6 +817,8 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                         stock: 10,
                         minStock: 8,
                         isNew: true,
+                        isPreOrder: false,
+                        leadTimeDays: 30,
                         active: true,
                         imageUrl: '/images/bike-mtb.jpg',
                         specs: '',
@@ -864,11 +866,12 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                 </select>
                 <select
                   className="field-select"
-                  style={{ width: 170 }}
+                  style={{ width: 175 }}
                   value={productStockFilter}
                   onChange={(e) => setProductStockFilter(e.target.value)}
                 >
-                  <option value="all">All Stock Levels</option>
+                  <option value="all">All Stock / Types</option>
+                  <option value="PREORDER">Pre-Order Only</option>
                   <option value="CRITICAL">CRITICAL Only</option>
                   <option value="WARNING">WARNING Only</option>
                   <option value="HEALTHY">HEALTHY Only</option>
@@ -908,7 +911,13 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                         if (productCatFilter !== 'all' && p.categoryId !== productCatFilter)
                           return false;
                         const st = getStockStatus(p.stock, p.minStock);
-                        if (productStockFilter !== 'all' && st !== productStockFilter) return false;
+                        if (productStockFilter === 'PREORDER' && !p.isPreOrder) return false;
+                        if (
+                          productStockFilter !== 'all' &&
+                          productStockFilter !== 'PREORDER' &&
+                          st !== productStockFilter
+                        )
+                          return false;
                         const tokens = productSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
                         if (tokens.length > 0) {
                           const hay = `${p.sku} ${p.name} ${p.color} ${p.size} ${p.specs} ${p.category?.name || ''}`.toLowerCase();
@@ -944,6 +953,21 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                                 }}
                               >
                                 NEW
+                              </span>
+                            )}
+                            {p.isPreOrder && (
+                              <span
+                                style={{
+                                  marginLeft: 6,
+                                  fontSize: '0.68rem',
+                                  background: '#ede9fe',
+                                  color: '#6d28d9',
+                                  padding: '1px 6px',
+                                  borderRadius: 4,
+                                  fontWeight: 800,
+                                }}
+                              >
+                                PRE-ORDER ({p.leadTimeDays ?? 30}d)
                               </span>
                             )}
                             <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>{p.name}</div>
@@ -2513,7 +2537,15 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                   onChange={(e) => setEditingProduct({ ...editingProduct, specs: e.target.value })}
                 />
               </div>
-              <div style={{ display: 'flex', gap: 16, fontSize: '0.82rem', fontWeight: 700 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 14,
+                  flexWrap: 'wrap',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                }}
+              >
                 <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                   <input
                     type="checkbox"
@@ -2534,6 +2566,27 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                   />
                   New Arrival
                 </label>
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    gap: 6,
+                    alignItems: 'center',
+                    color: '#6d28d9',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingProduct.isPreOrder)}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        isPreOrder: e.target.checked,
+                        leadTimeDays: editingProduct.leadTimeDays ?? 30,
+                      })
+                    }
+                  />
+                  Pre-Order Item
+                </label>
                 <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                   <input
                     type="checkbox"
@@ -2545,6 +2598,46 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                   Visible
                 </label>
               </div>
+              {editingProduct.isPreOrder && (
+                <div
+                  style={{
+                    background: '#f5f3ff',
+                    border: '1px solid #ddd6fe',
+                    borderRadius: 10,
+                    padding: 12,
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 160px',
+                    gap: 10,
+                    alignItems: 'center',
+                  }}
+                >
+                  <div style={{ fontSize: '0.78rem', color: '#4c1d95' }}>
+                    <strong>Pre-Order Lead Time Setting</strong>
+                    <div>
+                      This SKU will appear in the storefront <strong>Pre-Order</strong> section and
+                      can be ordered even when current warehouse stock is 0.
+                    </div>
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" style={{ color: '#4c1d95' }}>
+                      Est. Lead Time (Days)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={180}
+                      className="field-input mono"
+                      value={editingProduct.leadTimeDays ?? 30}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          leadTimeDays: Math.max(1, Number(e.target.value) || 30),
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              )}
               <button type="submit" className="btn btn-primary">
                 Save Product SKU
               </button>

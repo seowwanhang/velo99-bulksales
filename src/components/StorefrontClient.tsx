@@ -87,6 +87,8 @@ export interface ProductItem {
   stock: number;
   minStock: number;
   isNew: boolean;
+  isPreOrder?: boolean;
+  leadTimeDays?: number;
   imageUrl: string;
   specs: string;
 }
@@ -156,6 +158,7 @@ export function StorefrontClient({
   const [searchFocused, setSearchFocused] = useState(false);
   const [newOnly, setNewOnly] = useState(false);
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [preOrderOnly, setPreOrderOnly] = useState(false);
   const [sortBy, setSortBy] = useState<
     'featured' | 'price_asc' | 'price_desc' | 'cbm_desc' | 'stock_desc'
   >('featured');
@@ -307,7 +310,8 @@ export function StorefrontClient({
     const list = products.filter((p) => {
       if (activeCategoryId !== 'all' && p.categoryId !== activeCategoryId) return false;
       if (newOnly && !p.isNew) return false;
-      if (inStockOnly && p.stock <= 0) return false;
+      if (preOrderOnly && !p.isPreOrder) return false;
+      if (inStockOnly && !p.isPreOrder && p.stock <= 0) return false;
       if (tokens.length > 0) {
         const hay = `${p.name} ${p.sku} ${p.category.name} ${p.color} ${p.size} ${p.specs}`.toLowerCase();
         if (!tokens.every((tok) => hay.includes(tok))) return false;
@@ -321,11 +325,28 @@ export function StorefrontClient({
     else if (sortBy === 'cbm_desc') sorted.sort((a, b) => b.cbm - a.cbm);
     else if (sortBy === 'stock_desc') sorted.sort((a, b) => b.stock - a.stock);
     return sorted;
-  }, [products, activeCategoryId, newOnly, inStockOnly, searchQuery, sortBy]);
+  }, [products, activeCategoryId, newOnly, preOrderOnly, inStockOnly, searchQuery, sortBy]);
 
-  const newArrivals = useMemo(() => products.filter((p) => p.isNew).slice(0, 6), [products]);
+  const newArrivals = useMemo(
+    () => products.filter((p) => p.isNew && !p.isPreOrder).slice(0, 6),
+    [products]
+  );
+  const preOrderProducts = useMemo(
+    () => products.filter((p) => p.isPreOrder),
+    [products]
+  );
+  const cartMaxLeadDays = useMemo(
+    () =>
+      cartLines.reduce(
+        (max, l) => (l.product.isPreOrder ? Math.max(max, l.product.leadTimeDays ?? 30) : max),
+        0
+      ),
+    [cartLines]
+  );
   const criticalCount = useMemo(
-    () => products.filter((p) => getStockStatus(p.stock, p.minStock) === 'CRITICAL').length,
+    () =>
+      products.filter((p) => !p.isPreOrder && getStockStatus(p.stock, p.minStock) === 'CRITICAL')
+        .length,
     [products]
   );
 
@@ -348,7 +369,7 @@ export function StorefrontClient({
     const qty = Math.max(1, Math.floor(qtyToAdd || 1));
     const existing = cart.find((c) => c.productId === product.id);
     const nextQty = (existing ? existing.qty : 0) + qty;
-    if (nextQty > product.stock) {
+    if (!product.isPreOrder && nextQty > product.stock) {
       toast(
         `Requested quantity for ${product.sku} exceeds current availability. Please reduce quantity or contact us for bulk indent.`,
         'error'
@@ -360,7 +381,12 @@ export function StorefrontClient({
         ? prev.map((c) => (c.productId === product.id ? { ...c, qty: nextQty } : c))
         : [...prev, { productId: product.id, qty }]
     );
-    toast(`Added ${qty}× carton (${product.sku}) to wholesale cart`, 'success');
+    toast(
+      product.isPreOrder
+        ? `Pre-Ordered ${qty}× carton (${product.sku}) — Est. ${product.leadTimeDays ?? 30} days lead time`
+        : `Added ${qty}× carton (${product.sku}) to wholesale cart`,
+      'success'
+    );
   }
 
   function updateCartQty(product: ProductItem, nextQty: number) {
@@ -368,7 +394,7 @@ export function StorefrontClient({
       setCart((prev) => prev.filter((c) => c.productId !== product.id));
       return;
     }
-    if (nextQty > product.stock) {
+    if (!product.isPreOrder && nextQty > product.stock) {
       toast(
         'Requested quantity exceeds current availability. Please reduce quantity or contact us for bulk indent.',
         'error'
@@ -615,6 +641,9 @@ export function StorefrontClient({
             <a href="#new-arrivals" className="nav-link">
               New in Bulksales
             </a>
+            <a href="#pre-order" className="nav-link" style={{ color: '#6d28d9', fontWeight: 700 }}>
+              Pre-Order
+            </a>
             <a href="#catalog" className="nav-link">
               All Cartons
             </a>
@@ -737,9 +766,22 @@ export function StorefrontClient({
                             <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                               <span className="mono">{p.sku}</span>
                               <span>&bull; {p.cbm.toFixed(2)} m&sup3;</span>
-                              <span className={`stock-pill ${st}`} style={{ padding: '1px 7px' }}>
-                                {p.stock === 0 ? 'Out of Stock' : st === 'HEALTHY' ? 'In Stock' : 'Low Stock'}
-                              </span>
+                              {p.isPreOrder ? (
+                                <span
+                                  className="stock-pill"
+                                  style={{
+                                    padding: '1px 7px',
+                                    background: '#ede9fe',
+                                    color: '#6d28d9',
+                                  }}
+                                >
+                                  PRE-ORDER &bull; ~{p.leadTimeDays ?? 30}d
+                                </span>
+                              ) : (
+                                <span className={`stock-pill ${st}`} style={{ padding: '1px 7px' }}>
+                                  {p.stock === 0 ? 'Out of Stock' : st === 'HEALTHY' ? 'In Stock' : 'Low Stock'}
+                                </span>
+                              )}
                             </div>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -749,13 +791,13 @@ export function StorefrontClient({
                             <button
                               type="button"
                               className="btn btn-primary btn-sm"
-                              disabled={p.stock === 0}
+                              disabled={!p.isPreOrder && p.stock === 0}
                               onMouseDown={(e) => {
                                 e.preventDefault();
                                 addToCart(p, 1);
                               }}
                             >
-                              {p.stock === 0 ? 'Out' : '+ Add'}
+                              {p.isPreOrder ? 'Pre-Order' : p.stock === 0 ? 'Out' : '+ Add'}
                             </button>
                           </div>
                         </div>
@@ -1053,6 +1095,202 @@ export function StorefrontClient({
           </section>
         )}
 
+        {/* Pre-Order Shipments Section (Est. 30 Days Lead Time) */}
+        <section id="pre-order" className="section" style={{ paddingTop: 10 }}>
+          <div className="container">
+            <div
+              className="card"
+              style={{
+                padding: 20,
+                background: 'linear-gradient(180deg, #faf8ff 0%, #ffffff 100%)',
+                border: '1px solid #ddd6fe',
+              }}
+            >
+              <div className="section-head" style={{ marginBottom: 14 }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                    <span
+                      style={{
+                        background: '#6d28d9',
+                        color: '#fff',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        letterSpacing: '0.04em',
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                      }}
+                    >
+                      PRE-ORDER &bull; EST. 30 DAYS LEAD TIME
+                    </span>
+                  </div>
+                  <h2 style={{ margin: '2px 0 4px' }}>Pre-Order Incoming Shipments</h2>
+                  <p style={{ margin: 0 }}>
+                    Reserve upcoming factory models in advance. Estimated delivery lead time is{' '}
+                    <strong>30 days</strong> from order confirmation.
+                  </p>
+                </div>
+                {preOrderProducts.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      setPreOrderOnly(true);
+                      setNewOnly(false);
+                      setActiveCategoryId('all');
+                      document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                  >
+                    Filter Pre-Order Only
+                  </button>
+                )}
+              </div>
+
+              {preOrderProducts.length > 0 ? (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
+                    gap: 14,
+                  }}
+                >
+                  {preOrderProducts.map((p) => {
+                    const netPrice = Number((p.unitPrice * (1 - activeTier.discountRate)).toFixed(2));
+                    const leadDays = p.leadTimeDays ?? 30;
+                    return (
+                      <div
+                        key={p.id}
+                        className="card"
+                        style={{
+                          padding: 12,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                          border: '1px solid #e9d5ff',
+                        }}
+                      >
+                        <div style={{ position: 'relative' }}>
+                          <img
+                            src={p.imageUrl}
+                            alt={p.name}
+                            style={{
+                              width: '100%',
+                              aspectRatio: '4/3',
+                              objectFit: 'cover',
+                              borderRadius: 8,
+                              cursor: 'pointer',
+                              display: 'block',
+                            }}
+                            onClick={() => setInspectProduct(p)}
+                          />
+                          <span
+                            style={{
+                              position: 'absolute',
+                              top: 8,
+                              left: 8,
+                              background: '#6d28d9',
+                              color: '#fff',
+                              fontSize: '0.68rem',
+                              fontWeight: 800,
+                              padding: '3px 8px',
+                              borderRadius: 999,
+                            }}
+                          >
+                            PRE-ORDER &bull; ~{leadDays} DAYS
+                          </span>
+                        </div>
+                        <div className="mono" style={{ fontSize: '0.7rem', color: 'var(--ink-subtle)' }}>
+                          {p.sku} &bull; {p.cbm.toFixed(2)} m&sup3;
+                        </div>
+                        <div
+                          style={{ fontSize: '0.84rem', fontWeight: 800, lineHeight: 1.25, cursor: 'pointer' }}
+                          onClick={() => setInspectProduct(p)}
+                        >
+                          {p.name}
+                        </div>
+                        <div style={{ fontSize: '0.73rem', color: '#6d28d9', fontWeight: 600 }}>
+                          Est. Lead Time: ~{leadDays} days
+                        </div>
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            marginTop: 'auto',
+                            paddingTop: 4,
+                          }}
+                        >
+                          <div>
+                            <strong className="mono" style={{ color: 'var(--primary)' }}>
+                              {formatRM(activeTier.discountRate > 0 ? netPrice : p.unitPrice)}
+                            </strong>
+                            <div style={{ fontSize: '0.68rem', color: 'var(--ink-muted)' }}>
+                              {p.unitsPerCarton} unit(s)/ctn
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            style={{ background: '#6d28d9', borderColor: '#6d28d9' }}
+                            onClick={() => addToCart(p, 1)}
+                          >
+                            Pre-Order
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 12,
+                    padding: '14px 16px',
+                    background: '#fff',
+                    borderRadius: 10,
+                    border: '1px dashed #c4b5fd',
+                    fontSize: '0.84rem',
+                    color: 'var(--ink-muted)',
+                  }}
+                >
+                  <div>
+                    <strong style={{ color: '#4c1d95' }}>
+                      Advance Container Reservation (Est. 30 Days Lead Time)
+                    </strong>
+                    <div>
+                      Looking to pre-order specific bicycle models or custom container quantities?
+                      Pre-order SKUs will appear here as soon as opened, or message our wholesale desk directly.
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {settings.whatsappOrderNumber && (
+                      <a
+                        href={`https://wa.me/${settings.whatsappOrderNumber}?text=${encodeURIComponent(
+                          `Hi ${settings.brandName}, I would like to enquire about 30-day Pre-Order bicycle models.`
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-primary btn-sm"
+                        style={{ background: '#6d28d9', borderColor: '#6d28d9' }}
+                      >
+                        WhatsApp Pre-Order Desk
+                      </a>
+                    )}
+                    {isAdmin && (
+                      <Link href="/admin" className="btn btn-secondary btn-sm">
+                        + Mark SKUs as Pre-Order in Admin &rarr;
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
         {/* Full Wholesale Catalog */}
         <section id="catalog" className="section">
           <div className="container">
@@ -1098,6 +1336,24 @@ export function StorefrontClient({
                     onChange={(e) => setNewOnly(e.target.checked)}
                   />
                   New only
+                </label>
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    color: '#6d28d9',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={preOrderOnly}
+                    onChange={(e) => setPreOrderOnly(e.target.checked)}
+                  />
+                  Pre-Order only
                 </label>
                 <select
                   className="field-select"
@@ -1191,6 +1447,7 @@ export function StorefrontClient({
                       setActiveCategoryId('all');
                       setNewOnly(false);
                       setInStockOnly(false);
+                      setPreOrderOnly(false);
                     }}
                   >
                     Reset Search &amp; Show All Cartons
@@ -1202,15 +1459,26 @@ export function StorefrontClient({
                 const netPrice = Number((p.unitPrice * (1 - activeTier.discountRate)).toFixed(2));
                 const qtyVal = qtyDraft[p.id] ?? 1;
                 const inCart = cart.find((c) => c.productId === p.id)?.qty || 0;
+                const leadDays = p.leadTimeDays ?? 30;
+                const maxOrderQty = p.isPreOrder ? 99 : Math.max(1, p.stock);
 
                 return (
                   <article key={p.id} className="product-card">
                     <div className="product-media" onClick={() => setInspectProduct(p)}>
                       <img src={p.imageUrl} alt={p.name} loading="lazy" />
                       <div className="card-badges">
-                        <span className={`stock-pill ${status}`}>
-                          {p.stock === 0 ? 'Out of Stock' : status === 'HEALTHY' ? 'In Stock' : 'Low Stock'}
-                        </span>
+                        {p.isPreOrder ? (
+                          <span
+                            className="stock-pill"
+                            style={{ background: '#6d28d9', color: '#fff' }}
+                          >
+                            PRE-ORDER &bull; ~{leadDays}d
+                          </span>
+                        ) : (
+                          <span className={`stock-pill ${status}`}>
+                            {p.stock === 0 ? 'Out of Stock' : status === 'HEALTHY' ? 'In Stock' : 'Low Stock'}
+                          </span>
+                        )}
                         <span className="cbm-pill mono">{p.cbm.toFixed(2)} m&sup3;</span>
                       </div>
                     </div>
@@ -1233,10 +1501,22 @@ export function StorefrontClient({
                       >
                         {p.name}
                       </h3>
-                      <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', marginBottom: 10 }}>
+                      <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', marginBottom: p.isPreOrder ? 4 : 10 }}>
                         {p.color} &bull; {p.size} &bull; {p.unitsPerCarton}{' '}
                         {p.isBicycle ? 'bikes' : 'sets'}/carton
                       </div>
+                      {p.isPreOrder && (
+                        <div
+                          style={{
+                            fontSize: '0.73rem',
+                            color: '#6d28d9',
+                            fontWeight: 700,
+                            marginBottom: 8,
+                          }}
+                        >
+                          Pre-Order &bull; Est. Lead Time: ~{leadDays} days
+                        </div>
+                      )}
 
                       <div
                         style={{
@@ -1296,7 +1576,7 @@ export function StorefrontClient({
                             type="number"
                             className="mono"
                             min={1}
-                            max={Math.max(1, p.stock)}
+                            max={maxOrderQty}
                             value={qtyVal}
                             onChange={(e) =>
                               setQtyDraft((prev) => ({
@@ -1310,7 +1590,7 @@ export function StorefrontClient({
                             onClick={() =>
                               setQtyDraft((prev) => ({
                                 ...prev,
-                                [p.id]: Math.min(Math.max(1, p.stock), (prev[p.id] ?? 1) + 1),
+                                [p.id]: Math.min(maxOrderQty, (prev[p.id] ?? 1) + 1),
                               }))
                             }
                           >
@@ -1320,11 +1600,21 @@ export function StorefrontClient({
                         <button
                           type="button"
                           className="btn btn-primary"
-                          style={{ flex: 1, padding: '8px 10px' }}
-                          disabled={p.stock === 0}
+                          style={{
+                            flex: 1,
+                            padding: '8px 10px',
+                            ...(p.isPreOrder
+                              ? { background: '#6d28d9', borderColor: '#6d28d9' }
+                              : {}),
+                          }}
+                          disabled={!p.isPreOrder && p.stock === 0}
                           onClick={() => addToCart(p, qtyVal)}
                         >
-                          {p.stock === 0
+                          {p.isPreOrder
+                            ? inCart > 0
+                              ? `Pre-Order (${inCart} in cart)`
+                              : 'Pre-Order'
+                            : p.stock === 0
                             ? 'Out of Stock'
                             : inCart > 0
                             ? `Add (${inCart} in cart)`
@@ -1506,6 +1796,22 @@ export function StorefrontClient({
                 </div>
               ) : (
                 <div style={{ display: 'grid', gap: 14 }}>
+                  {cartMaxLeadDays > 0 && (
+                    <div
+                      style={{
+                        background: '#f5f3ff',
+                        border: '1px solid #ddd6fe',
+                        color: '#4c1d95',
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        fontSize: '0.8rem',
+                      }}
+                    >
+                      <strong>Pre-Order Lead Time Notice:</strong> Your cart includes Pre-Order
+                      item(s) with an estimated lead time of <strong>~{cartMaxLeadDays} days</strong>{' '}
+                      from order confirmation.
+                    </div>
+                  )}
                   <div>
                     {cartLines.map(({ product, qty }) => (
                       <div
@@ -1531,6 +1837,22 @@ export function StorefrontClient({
                           <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
                             {product.sku} &bull; {(product.cbm * qty).toFixed(2)} m&sup3;
                           </div>
+                          {product.isPreOrder && (
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                marginTop: 3,
+                                background: '#ede9fe',
+                                color: '#6d28d9',
+                                fontSize: '0.68rem',
+                                fontWeight: 800,
+                                padding: '1px 6px',
+                                borderRadius: 4,
+                              }}
+                            >
+                              PRE-ORDER &bull; Est. {product.leadTimeDays ?? 30}d
+                            </span>
+                          )}
                         </div>
                         <div style={{ textAlign: 'right' }}>
                           <div className="qty-stepper" style={{ marginBottom: 4 }}>
@@ -2276,20 +2598,44 @@ export function StorefrontClient({
                   Click for full screen
                 </span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span className="mono" style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
                   SKU: {inspectProduct.sku} &bull; {inspectProduct.color} &bull; {inspectProduct.size}
                 </span>
-                <span
-                  className={`stock-pill ${getStockStatus(inspectProduct.stock, inspectProduct.minStock)}`}
-                >
-                  {inspectProduct.stock === 0
-                    ? 'Out of Stock'
-                    : getStockStatus(inspectProduct.stock, inspectProduct.minStock) === 'HEALTHY'
-                      ? 'In Stock'
-                      : 'Low Stock'}
-                </span>
+                {inspectProduct.isPreOrder ? (
+                  <span
+                    className="stock-pill"
+                    style={{ background: '#6d28d9', color: '#fff' }}
+                  >
+                    PRE-ORDER &bull; Est. {inspectProduct.leadTimeDays ?? 30} Days
+                  </span>
+                ) : (
+                  <span
+                    className={`stock-pill ${getStockStatus(inspectProduct.stock, inspectProduct.minStock)}`}
+                  >
+                    {inspectProduct.stock === 0
+                      ? 'Out of Stock'
+                      : getStockStatus(inspectProduct.stock, inspectProduct.minStock) === 'HEALTHY'
+                        ? 'In Stock'
+                        : 'Low Stock'}
+                  </span>
+                )}
               </div>
+              {inspectProduct.isPreOrder && (
+                <div
+                  style={{
+                    background: '#f5f3ff',
+                    border: '1px solid #ddd6fe',
+                    color: '#4c1d95',
+                    padding: '9px 12px',
+                    borderRadius: 10,
+                    fontSize: '0.8rem',
+                  }}
+                >
+                  <strong>Pre-Order Item:</strong> Estimated lead time is{' '}
+                  <strong>{inspectProduct.leadTimeDays ?? 30} days</strong> from order confirmation.
+                </div>
+              )}
               <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
                 {inspectProduct.specs}
               </p>
@@ -2324,13 +2670,22 @@ export function StorefrontClient({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={inspectProduct.stock === 0}
+                style={
+                  inspectProduct.isPreOrder
+                    ? { background: '#6d28d9', borderColor: '#6d28d9' }
+                    : undefined
+                }
+                disabled={!inspectProduct.isPreOrder && inspectProduct.stock === 0}
                 onClick={() => {
                   addToCart(inspectProduct, 1);
                   setInspectProduct(null);
                 }}
               >
-                {inspectProduct.stock === 0 ? 'Out of Stock' : 'Add 1 Carton to Wholesale Cart'}
+                {inspectProduct.isPreOrder
+                  ? `Pre-Order 1 Carton (Est. ${inspectProduct.leadTimeDays ?? 30} Days)`
+                  : inspectProduct.stock === 0
+                  ? 'Out of Stock'
+                  : 'Add 1 Carton to Wholesale Cart'}
               </button>
             </div>
           </div>

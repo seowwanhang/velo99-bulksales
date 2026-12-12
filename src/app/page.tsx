@@ -41,6 +41,8 @@ export default async function HomePage() {
     stock: p.stock,
     minStock: p.minStock,
     isNew: p.isNew,
+    isPreOrder: p.isPreOrder,
+    leadTimeDays: p.leadTimeDays,
     imageUrl: p.imageUrl,
     specs: p.specs,
   }));
