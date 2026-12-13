@@ -1628,8 +1628,8 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                         Tier Discount &amp; Volume Bonus Percentages
                       </strong>
                       <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-                        Changes apply live to signed-in dealer pricing &amp; checkout (auto-stacked
-                        discount capped at 20%; Admin per-order override capped at 25%).
+                        Changes apply live to signed-in dealer pricing &amp; checkout (discounts
+                        supported up to 80% max).
                       </div>
                     </div>
                     <button type="submit" className="btn btn-primary btn-sm">
@@ -1648,7 +1648,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                       <input
                         type="number"
                         min={0}
-                        max={20}
+                        max={80}
                         step={0.5}
                         className="field-input mono"
                         value={settings.platinumDiscountPct ?? 15}
@@ -1665,7 +1665,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                       <input
                         type="number"
                         min={0}
-                        max={20}
+                        max={80}
                         step={0.5}
                         className="field-input mono"
                         value={settings.goldDiscountPct ?? 10}
@@ -1682,7 +1682,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                       <input
                         type="number"
                         min={0}
-                        max={20}
+                        max={80}
                         step={0.5}
                         className="field-input mono"
                         value={settings.silverDiscountPct ?? 5}
@@ -1699,7 +1699,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                       <input
                         type="number"
                         min={0}
-                        max={20}
+                        max={80}
                         step={0.5}
                         className="field-input mono"
                         value={settings.standardDiscountPct ?? 0}
@@ -1716,7 +1716,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                       <input
                         type="number"
                         min={0}
-                        max={10}
+                        max={80}
                         step={0.5}
                         className="field-input mono"
                         value={settings.volumeBonus10Pct ?? 2}
@@ -1733,7 +1733,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                       <input
                         type="number"
                         min={0}
-                        max={10}
+                        max={80}
                         step={0.5}
                         className="field-input mono"
                         value={settings.volumeBonus20Pct ?? 3}
@@ -2727,7 +2727,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                     <input
                       type="number"
                       min={0}
-                      max={20}
+                      max={80}
                       step={0.5}
                       className="field-input mono"
                       placeholder={`Global: ${settings?.platinumDiscountPct ?? 15}%`}
@@ -2747,7 +2747,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                     <input
                       type="number"
                       min={0}
-                      max={20}
+                      max={80}
                       step={0.5}
                       className="field-input mono"
                       placeholder={`Global: ${settings?.goldDiscountPct ?? 10}%`}
@@ -2767,7 +2767,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                     <input
                       type="number"
                       min={0}
-                      max={20}
+                      max={80}
                       step={0.5}
                       className="field-input mono"
                       placeholder={`Global: ${settings?.silverDiscountPct ?? 5}%`}
@@ -2787,7 +2787,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                     <input
                       type="number"
                       min={0}
-                      max={20}
+                      max={80}
                       step={0.5}
                       className="field-input mono"
                       placeholder={`Global: ${settings?.standardDiscountPct ?? 0}%`}
@@ -2807,7 +2807,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                     <input
                       type="number"
                       min={0}
-                      max={10}
+                      max={80}
                       step={0.5}
                       className="field-input mono"
                       placeholder={`Global: +${settings?.volumeBonus10Pct ?? 2}%`}
@@ -2827,7 +2827,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                     <input
                       type="number"
                       min={0}
-                      max={10}
+                      max={80}
                       step={0.5}
                       className="field-input mono"
                       placeholder={`Global: +${settings?.volumeBonus20Pct ?? 3}%`}
@@ -3578,7 +3578,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
 
       {/* ==================== EDIT ORDER & PROFIT MODAL ==================== */}
       {editingOrder && (() => {
-        const discRate = Math.max(0, Math.min(Number(editingOrder.discountPct || 0) / 100, 0.25));
+        const discRate = Math.max(0, Math.min(Number(editingOrder.discountPct || 0) / 100, 0.80));
         const ship = Math.max(0, Number(editingOrder.shippingFee || 0));
         const cogs = Math.max(0, Number(editingOrder.totalCost || 0));
         const discAmt = Number((editingOrder.subtotal * discRate).toFixed(2));
@@ -3692,11 +3692,11 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
                   <div className="field-group">
-                    <label className="field-label">Admin Discount % (0–25%)</label>
+                    <label className="field-label">Admin Discount % (0–80%)</label>
                     <input
                       type="number"
                       min={0}
-                      max={25}
+                      max={80}
                       step={0.5}
                       className="field-input mono"
                       value={editingOrder.discountPct}

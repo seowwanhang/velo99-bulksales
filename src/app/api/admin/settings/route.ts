@@ -41,12 +41,12 @@ export async function PUT(req: Request) {
   if (body.duitNowQrUrl !== undefined) updateData.duitNowQrUrl = String(body.duitNowQrUrl ?? '').trim();
   if (body.whatsappOrderNumber !== undefined) updateData.whatsappOrderNumber = String(body.whatsappOrderNumber ?? '').replace(/[^0-9]/g, '');
   if (body.notifyEmail !== undefined) updateData.notifyEmail = String(body.notifyEmail ?? '').trim();
-  if (body.platinumDiscountPct !== undefined) updateData.platinumDiscountPct = clampPct(body.platinumDiscountPct, 15, 20);
-  if (body.goldDiscountPct !== undefined) updateData.goldDiscountPct = clampPct(body.goldDiscountPct, 10, 20);
-  if (body.silverDiscountPct !== undefined) updateData.silverDiscountPct = clampPct(body.silverDiscountPct, 5, 20);
-  if (body.standardDiscountPct !== undefined) updateData.standardDiscountPct = clampPct(body.standardDiscountPct, 0, 20);
-  if (body.volumeBonus10Pct !== undefined) updateData.volumeBonus10Pct = clampPct(body.volumeBonus10Pct, 2, 10);
-  if (body.volumeBonus20Pct !== undefined) updateData.volumeBonus20Pct = clampPct(body.volumeBonus20Pct, 3, 10);
+  if (body.platinumDiscountPct !== undefined) updateData.platinumDiscountPct = clampPct(body.platinumDiscountPct, 15, 80);
+  if (body.goldDiscountPct !== undefined) updateData.goldDiscountPct = clampPct(body.goldDiscountPct, 10, 80);
+  if (body.silverDiscountPct !== undefined) updateData.silverDiscountPct = clampPct(body.silverDiscountPct, 5, 80);
+  if (body.standardDiscountPct !== undefined) updateData.standardDiscountPct = clampPct(body.standardDiscountPct, 0, 80);
+  if (body.volumeBonus10Pct !== undefined) updateData.volumeBonus10Pct = clampPct(body.volumeBonus10Pct, 2, 80);
+  if (body.volumeBonus20Pct !== undefined) updateData.volumeBonus20Pct = clampPct(body.volumeBonus20Pct, 3, 80);
 
   const settings = await prisma.siteSettings.upsert({
     where: { id: 'main' },

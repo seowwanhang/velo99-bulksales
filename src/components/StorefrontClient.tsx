@@ -708,7 +708,7 @@ export function StorefrontClient({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span className={`tier-pill ${activeTierId}`}>
               {isAdmin
-                ? 'Admin (25% Cap + Profit)'
+                ? 'Admin (80% Cap + Profit)'
                 : user
                 ? `${activeTier.label} (${Math.round(activeTier.discountRate * 100)}% OFF)`
                 : 'Guest B2B (0% OFF)'}
@@ -2096,13 +2096,13 @@ export function StorefrontClient({
                     {isAdmin && (
                       <div className="field-group">
                         <label className="field-label">
-                          Admin Discount Override % (Max 25%, auto{' '}
+                          Admin Discount Override % (Max 80%, auto{' '}
                           {Math.round(financials.autoDiscountRate * 100)}%)
                         </label>
                         <input
                           type="number"
                           min={0}
-                          max={25}
+                          max={80}
                           step={0.5}
                           className="field-input mono"
                           value={adminCustomDiscountPct}

@@ -19,8 +19,8 @@ export const DEALER_TIERS: Record<
   standard: { id: 'standard', label: 'Standard Dealer', discountRate: 0.0, defaultCreditLimit: 12000 },
 };
 
-export const MAX_AUTO_DISCOUNT = 0.20;
-export const MAX_ADMIN_DISCOUNT = 0.25;
+export const MAX_AUTO_DISCOUNT = 0.80;
+export const MAX_ADMIN_DISCOUNT = 0.80;
 
 export function getStockStatus(stock: number, minStock: number): StockStatus {
   const halfMin = Math.floor(minStock * 0.5);
@@ -125,8 +125,8 @@ export function getProductEffectiveVolumeBonus(
   totalBikes: number,
   globalSettings?: TierDiscountSettings
 ): number {
-  const globalBonus10 = clampRate(globalSettings?.volumeBonus10Pct, 0.02, 0.10);
-  const globalBonus20 = clampRate(globalSettings?.volumeBonus20Pct, 0.03, 0.10);
+  const globalBonus10 = clampRate(globalSettings?.volumeBonus10Pct, 0.02, MAX_AUTO_DISCOUNT);
+  const globalBonus20 = clampRate(globalSettings?.volumeBonus20Pct, 0.03, MAX_AUTO_DISCOUNT);
 
   if (totalBikes >= 20) {
     if (
@@ -134,7 +134,7 @@ export function getProductEffectiveVolumeBonus(
       product?.volumeBonus20Pct !== undefined &&
       !Number.isNaN(Number(product.volumeBonus20Pct))
     ) {
-      return clampRate(product.volumeBonus20Pct, globalBonus20, 0.10);
+      return clampRate(product.volumeBonus20Pct, globalBonus20, MAX_AUTO_DISCOUNT);
     }
     return globalBonus20;
   }
@@ -144,7 +144,7 @@ export function getProductEffectiveVolumeBonus(
       product?.volumeBonus10Pct !== undefined &&
       !Number.isNaN(Number(product.volumeBonus10Pct))
     ) {
-      return clampRate(product.volumeBonus10Pct, globalBonus10, 0.10);
+      return clampRate(product.volumeBonus10Pct, globalBonus10, MAX_AUTO_DISCOUNT);
     }
     return globalBonus10;
   }
@@ -170,8 +170,8 @@ export function calculateOrderFinancials(params: {
   );
 
   // Global Volume Bonus (used for summary & lines without custom overrides)
-  const bonus10 = clampRate(params.settings.volumeBonus10Pct, 0.02, 0.10);
-  const bonus20 = clampRate(params.settings.volumeBonus20Pct, 0.03, 0.10);
+  const bonus10 = clampRate(params.settings.volumeBonus10Pct, 0.02, MAX_AUTO_DISCOUNT);
+  const bonus20 = clampRate(params.settings.volumeBonus20Pct, 0.03, MAX_AUTO_DISCOUNT);
   let volumeBonus = 0;
   if (totalBikes >= 20) volumeBonus = bonus20;
   else if (totalBikes >= 10) volumeBonus = bonus10;
