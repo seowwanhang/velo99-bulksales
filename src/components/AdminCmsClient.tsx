@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { formatRM, getStockStatus, getSuggestedReorderQty } from '@/lib/rules';
+import {
+  formatRM,
+  getStockStatus,
+  getSuggestedReorderQty,
+  hasProductCustomDiscounts,
+} from '@/lib/rules';
 
 interface SessionUser {
   id: string;
@@ -872,6 +877,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                 >
                   <option value="all">All Stock / Types</option>
                   <option value="PREORDER">Pre-Order Only</option>
+                  <option value="CUSTOM_DISCOUNT">Custom Discount Only</option>
                   <option value="CRITICAL">CRITICAL Only</option>
                   <option value="WARNING">WARNING Only</option>
                   <option value="HEALTHY">HEALTHY Only</option>
@@ -913,8 +919,14 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                         const st = getStockStatus(p.stock, p.minStock);
                         if (productStockFilter === 'PREORDER' && !p.isPreOrder) return false;
                         if (
+                          productStockFilter === 'CUSTOM_DISCOUNT' &&
+                          !hasProductCustomDiscounts(p)
+                        )
+                          return false;
+                        if (
                           productStockFilter !== 'all' &&
                           productStockFilter !== 'PREORDER' &&
+                          productStockFilter !== 'CUSTOM_DISCOUNT' &&
                           st !== productStockFilter
                         )
                           return false;
@@ -968,6 +980,21 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                                 }}
                               >
                                 PRE-ORDER ({p.leadTimeDays ?? 30}d)
+                              </span>
+                            )}
+                            {hasProductCustomDiscounts(p) && (
+                              <span
+                                style={{
+                                  marginLeft: 6,
+                                  fontSize: '0.68rem',
+                                  background: '#fef3c7',
+                                  color: '#92400e',
+                                  padding: '1px 6px',
+                                  borderRadius: 4,
+                                  fontWeight: 800,
+                                }}
+                              >
+                                CUSTOM DISC
                               </span>
                             )}
                             <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>{p.name}</div>
@@ -2638,6 +2665,184 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                   </div>
                 </div>
               )}
+
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  borderRadius: 10,
+                  padding: 12,
+                  display: 'grid',
+                  gap: 10,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ fontSize: '0.78rem', color: '#78350f' }}>
+                    <strong>Custom Tier Discount &amp; Volume Bonus % (This Product Only)</strong>
+                    <div>
+                      Leave blank to use your global percentages. Key in a number (e.g.{' '}
+                      <code>0</code> for nett price or custom %) to override for this SKU only.
+                    </div>
+                  </div>
+                  {hasProductCustomDiscounts(editingProduct) && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          platinumDiscountPct: null,
+                          goldDiscountPct: null,
+                          silverDiscountPct: null,
+                          standardDiscountPct: null,
+                          volumeBonus10Pct: null,
+                          volumeBonus20Pct: null,
+                        })
+                      }
+                    >
+                      Reset to Global Defaults
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gap: 8,
+                  }}
+                >
+                  <div className="field-group">
+                    <label className="field-label" style={{ color: '#78350f' }}>
+                      Platinum (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={20}
+                      step={0.5}
+                      className="field-input mono"
+                      placeholder={`Global: ${settings?.platinumDiscountPct ?? 15}%`}
+                      value={editingProduct.platinumDiscountPct ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          platinumDiscountPct: e.target.value === '' ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" style={{ color: '#78350f' }}>
+                      Gold (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={20}
+                      step={0.5}
+                      className="field-input mono"
+                      placeholder={`Global: ${settings?.goldDiscountPct ?? 10}%`}
+                      value={editingProduct.goldDiscountPct ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          goldDiscountPct: e.target.value === '' ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" style={{ color: '#78350f' }}>
+                      Silver (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={20}
+                      step={0.5}
+                      className="field-input mono"
+                      placeholder={`Global: ${settings?.silverDiscountPct ?? 5}%`}
+                      value={editingProduct.silverDiscountPct ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          silverDiscountPct: e.target.value === '' ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" style={{ color: '#78350f' }}>
+                      Standard (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={20}
+                      step={0.5}
+                      className="field-input mono"
+                      placeholder={`Global: ${settings?.standardDiscountPct ?? 0}%`}
+                      value={editingProduct.standardDiscountPct ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          standardDiscountPct: e.target.value === '' ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" style={{ color: '#78350f' }}>
+                      10+ Bikes Bonus (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      step={0.5}
+                      className="field-input mono"
+                      placeholder={`Global: +${settings?.volumeBonus10Pct ?? 2}%`}
+                      value={editingProduct.volumeBonus10Pct ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          volumeBonus10Pct: e.target.value === '' ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" style={{ color: '#78350f' }}>
+                      20+ Bikes Bonus (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      step={0.5}
+                      className="field-input mono"
+                      placeholder={`Global: +${settings?.volumeBonus20Pct ?? 3}%`}
+                      value={editingProduct.volumeBonus20Pct ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          volumeBonus20Pct: e.target.value === '' ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+
               <button type="submit" className="btn btn-primary">
                 Save Product SKU
               </button>

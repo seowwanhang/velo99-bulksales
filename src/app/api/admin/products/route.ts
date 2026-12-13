@@ -12,6 +12,13 @@ export async function GET() {
   return NextResponse.json({ products });
 }
 
+const parseOptionalPct = (val: unknown, max: number): number | null => {
+  if (val === '' || val === null || val === undefined) return null;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return null;
+  return Number(Math.max(0, Math.min(n, max)).toFixed(1));
+};
+
 export async function POST(req: Request) {
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ error: 'Admin access required.' }, { status: 403 });
@@ -43,6 +50,12 @@ export async function POST(req: Request) {
           isNew: Boolean(b.isNew),
           isPreOrder: Boolean(b.isPreOrder),
           leadTimeDays: Math.max(1, Math.floor(Number(b.leadTimeDays ?? 30))),
+          platinumDiscountPct: parseOptionalPct(b.platinumDiscountPct, 20),
+          goldDiscountPct: parseOptionalPct(b.goldDiscountPct, 20),
+          silverDiscountPct: parseOptionalPct(b.silverDiscountPct, 20),
+          standardDiscountPct: parseOptionalPct(b.standardDiscountPct, 20),
+          volumeBonus10Pct: parseOptionalPct(b.volumeBonus10Pct, 10),
+          volumeBonus20Pct: parseOptionalPct(b.volumeBonus20Pct, 10),
           active: b.active !== false,
           imageUrl: String(b.imageUrl || '/images/bike-mtb.jpg').trim(),
           specs: String(b.specs || '').trim(),
@@ -108,6 +121,30 @@ export async function PUT(req: Request) {
             b.leadTimeDays !== undefined
               ? Math.max(1, Math.floor(Number(b.leadTimeDays) || 30))
               : existing.leadTimeDays,
+          platinumDiscountPct:
+            b.platinumDiscountPct !== undefined
+              ? parseOptionalPct(b.platinumDiscountPct, 20)
+              : existing.platinumDiscountPct,
+          goldDiscountPct:
+            b.goldDiscountPct !== undefined
+              ? parseOptionalPct(b.goldDiscountPct, 20)
+              : existing.goldDiscountPct,
+          silverDiscountPct:
+            b.silverDiscountPct !== undefined
+              ? parseOptionalPct(b.silverDiscountPct, 20)
+              : existing.silverDiscountPct,
+          standardDiscountPct:
+            b.standardDiscountPct !== undefined
+              ? parseOptionalPct(b.standardDiscountPct, 20)
+              : existing.standardDiscountPct,
+          volumeBonus10Pct:
+            b.volumeBonus10Pct !== undefined
+              ? parseOptionalPct(b.volumeBonus10Pct, 10)
+              : existing.volumeBonus10Pct,
+          volumeBonus20Pct:
+            b.volumeBonus20Pct !== undefined
+              ? parseOptionalPct(b.volumeBonus20Pct, 10)
+              : existing.volumeBonus20Pct,
           active: b.active !== undefined ? Boolean(b.active) : existing.active,
           imageUrl: String(b.imageUrl || existing.imageUrl).trim(),
           specs: String(b.specs ?? existing.specs).trim(),

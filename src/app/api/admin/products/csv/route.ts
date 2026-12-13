@@ -18,6 +18,12 @@ const CSV_HEADERS = [
   'isNew',
   'isPreOrder',
   'leadTimeDays',
+  'platinumDiscountPct',
+  'goldDiscountPct',
+  'silverDiscountPct',
+  'standardDiscountPct',
+  'volumeBonus10Pct',
+  'volumeBonus20Pct',
   'active',
   'imageUrl',
   'specs',
@@ -96,6 +102,12 @@ export async function GET() {
         p.isNew,
         p.isPreOrder,
         p.leadTimeDays,
+        p.platinumDiscountPct ?? '',
+        p.goldDiscountPct ?? '',
+        p.silverDiscountPct ?? '',
+        p.standardDiscountPct ?? '',
+        p.volumeBonus10Pct ?? '',
+        p.volumeBonus20Pct ?? '',
         p.active,
         p.imageUrl,
         p.specs,
@@ -161,6 +173,13 @@ export async function POST(req: Request) {
       return lower === 'true' || lower === '1' || lower === 'yes';
     };
 
+    const parseOptPct = (v: string, max: number): number | null => {
+      if (!v) return null;
+      const n = Number(v);
+      if (!Number.isFinite(n)) return null;
+      return Number(Math.max(0, Math.min(n, max)).toFixed(1));
+    };
+
     let created = 0;
     let updated = 0;
     const errors: string[] = [];
@@ -196,6 +215,12 @@ export async function POST(req: Request) {
         isNew: parseBool(getCell(cols, 'isnew'), false),
         isPreOrder: parseBool(getCell(cols, 'ispreorder'), false),
         leadTimeDays: Math.max(1, Math.floor(Number(getCell(cols, 'leadtimedays')) || 30)),
+        platinumDiscountPct: parseOptPct(getCell(cols, 'platinumdiscountpct'), 20),
+        goldDiscountPct: parseOptPct(getCell(cols, 'golddiscountpct'), 20),
+        silverDiscountPct: parseOptPct(getCell(cols, 'silverdiscountpct'), 20),
+        standardDiscountPct: parseOptPct(getCell(cols, 'standarddiscountpct'), 20),
+        volumeBonus10Pct: parseOptPct(getCell(cols, 'volumebonus10pct'), 10),
+        volumeBonus20Pct: parseOptPct(getCell(cols, 'volumebonus20pct'), 10),
         active: parseBool(getCell(cols, 'active'), true),
         imageUrl: getCell(cols, 'imageurl') || '/images/bike-mtb.jpg',
         specs: getCell(cols, 'specs') || '',

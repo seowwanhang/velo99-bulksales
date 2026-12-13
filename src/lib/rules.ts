@@ -34,15 +34,6 @@ export function getSuggestedReorderQty(stock: number, minStock: number): number 
   return Math.max(targetStock - stock, minStock);
 }
 
-export interface OrderCalcLine {
-  unitPrice: number;
-  costPrice: number;
-  qty: number;
-  unitsPerCarton: number;
-  isBicycle: boolean;
-  cbm: number;
-}
-
 export interface TierDiscountSettings {
   platinumDiscountPct?: number | null;
   goldDiscountPct?: number | null;
@@ -50,6 +41,15 @@ export interface TierDiscountSettings {
   standardDiscountPct?: number | null;
   volumeBonus10Pct?: number | null;
   volumeBonus20Pct?: number | null;
+}
+
+export interface OrderCalcLine extends TierDiscountSettings {
+  unitPrice: number;
+  costPrice: number;
+  qty: number;
+  unitsPerCarton: number;
+  isBicycle: boolean;
+  cbm: number;
 }
 
 export interface ThresholdSettings extends TierDiscountSettings {
@@ -61,6 +61,18 @@ export interface ThresholdSettings extends TierDiscountSettings {
 function clampRate(pct: number | null | undefined, fallbackRate: number, maxRate: number): number {
   if (pct === undefined || pct === null || Number.isNaN(Number(pct))) return fallbackRate;
   return Math.max(0, Math.min(Number(pct) / 100, maxRate));
+}
+
+export function hasProductCustomDiscounts(product?: TierDiscountSettings | null): boolean {
+  if (!product) return false;
+  return (
+    (product.platinumDiscountPct !== null && product.platinumDiscountPct !== undefined) ||
+    (product.goldDiscountPct !== null && product.goldDiscountPct !== undefined) ||
+    (product.silverDiscountPct !== null && product.silverDiscountPct !== undefined) ||
+    (product.standardDiscountPct !== null && product.standardDiscountPct !== undefined) ||
+    (product.volumeBonus10Pct !== null && product.volumeBonus10Pct !== undefined) ||
+    (product.volumeBonus20Pct !== null && product.volumeBonus20Pct !== undefined)
+  );
 }
 
 export function getResolvedDealerTiers(settings?: TierDiscountSettings) {
@@ -84,6 +96,61 @@ export function getResolvedDealerTiers(settings?: TierDiscountSettings) {
   };
 }
 
+export function getProductEffectiveTierRate(
+  product: TierDiscountSettings | undefined | null,
+  tierId: string,
+  globalSettings?: TierDiscountSettings
+): number {
+  const id = (['platinum', 'gold', 'silver', 'standard'].includes(tierId)
+    ? tierId
+    : 'standard') as DealerTierId;
+  const globalTierRate = getResolvedDealerTiers(globalSettings)[id].discountRate;
+  if (!product) return globalTierRate;
+
+  const overrideMap: Record<DealerTierId, number | null | undefined> = {
+    platinum: product.platinumDiscountPct,
+    gold: product.goldDiscountPct,
+    silver: product.silverDiscountPct,
+    standard: product.standardDiscountPct,
+  };
+  const overridePct = overrideMap[id];
+  if (overridePct !== null && overridePct !== undefined && !Number.isNaN(Number(overridePct))) {
+    return clampRate(overridePct, globalTierRate, MAX_AUTO_DISCOUNT);
+  }
+  return globalTierRate;
+}
+
+export function getProductEffectiveVolumeBonus(
+  product: TierDiscountSettings | undefined | null,
+  totalBikes: number,
+  globalSettings?: TierDiscountSettings
+): number {
+  const globalBonus10 = clampRate(globalSettings?.volumeBonus10Pct, 0.02, 0.10);
+  const globalBonus20 = clampRate(globalSettings?.volumeBonus20Pct, 0.03, 0.10);
+
+  if (totalBikes >= 20) {
+    if (
+      product?.volumeBonus20Pct !== null &&
+      product?.volumeBonus20Pct !== undefined &&
+      !Number.isNaN(Number(product.volumeBonus20Pct))
+    ) {
+      return clampRate(product.volumeBonus20Pct, globalBonus20, 0.10);
+    }
+    return globalBonus20;
+  }
+  if (totalBikes >= 10) {
+    if (
+      product?.volumeBonus10Pct !== null &&
+      product?.volumeBonus10Pct !== undefined &&
+      !Number.isNaN(Number(product.volumeBonus10Pct))
+    ) {
+      return clampRate(product.volumeBonus10Pct, globalBonus10, 0.10);
+    }
+    return globalBonus10;
+  }
+  return 0;
+}
+
 export function calculateOrderFinancials(params: {
   items: OrderCalcLine[];
   tierId: string;
@@ -102,26 +169,47 @@ export function calculateOrderFinancials(params: {
     params.items.reduce((sum, i) => sum + i.cbm * i.qty, 0).toFixed(2)
   );
 
-  // Volume Bonus: >=20 bikes => default +3%, >=10 bikes => default +2%, auto cap 20%
+  // Global Volume Bonus (used for summary & lines without custom overrides)
   const bonus10 = clampRate(params.settings.volumeBonus10Pct, 0.02, 0.10);
   const bonus20 = clampRate(params.settings.volumeBonus20Pct, 0.03, 0.10);
   let volumeBonus = 0;
   if (totalBikes >= 20) volumeBonus = bonus20;
   else if (totalBikes >= 10) volumeBonus = bonus10;
 
-  const autoDiscountRate = Math.min(tier.discountRate + volumeBonus, MAX_AUTO_DISCOUNT);
-  const discountRate =
+  const globalAutoDiscountRate = Math.min(tier.discountRate + volumeBonus, MAX_AUTO_DISCOUNT);
+  const hasAdminOverride =
     params.adminCustomDiscountRate !== undefined &&
     params.adminCustomDiscountRate !== null &&
-    !Number.isNaN(params.adminCustomDiscountRate)
-      ? Math.max(0, Math.min(params.adminCustomDiscountRate, MAX_ADMIN_DISCOUNT))
-      : autoDiscountRate;
+    !Number.isNaN(params.adminCustomDiscountRate);
 
-  // Exact financial & profit formula
   const subtotal = Number(
     params.items.reduce((sum, i) => sum + i.unitPrice * i.qty, 0).toFixed(2)
   );
-  const discountAmount = Number((subtotal * discountRate).toFixed(2));
+
+  const hasCustomProductDiscounts = params.items.some((i) => hasProductCustomDiscounts(i));
+
+  let discountAmount = 0;
+  let discountRate = globalAutoDiscountRate;
+  let autoDiscountRate = globalAutoDiscountRate;
+
+  if (hasAdminOverride) {
+    discountRate = Math.max(0, Math.min(params.adminCustomDiscountRate!, MAX_ADMIN_DISCOUNT));
+    discountAmount = Number((subtotal * discountRate).toFixed(2));
+  } else if (hasCustomProductDiscounts && subtotal > 0) {
+    const rawDiscount = params.items.reduce((sum, item) => {
+      const lineTierRate = getProductEffectiveTierRate(item, params.tierId, params.settings);
+      const lineVolBonus = getProductEffectiveVolumeBonus(item, totalBikes, params.settings);
+      const lineRate = Math.min(lineTierRate + lineVolBonus, MAX_AUTO_DISCOUNT);
+      return sum + item.unitPrice * item.qty * lineRate;
+    }, 0);
+    discountAmount = Number(rawDiscount.toFixed(2));
+    autoDiscountRate = Number((discountAmount / subtotal).toFixed(4));
+    discountRate = autoDiscountRate;
+  } else {
+    discountAmount = Number((subtotal * discountRate).toFixed(2));
+  }
+
+  // Exact financial & profit formula
   const goodsRevenue = Number((subtotal - discountAmount).toFixed(2));
 
   const qualifiesMov = goodsRevenue >= params.settings.minOrderValue;
@@ -160,6 +248,7 @@ export function calculateOrderFinancials(params: {
     volumeBonus,
     autoDiscountRate,
     discountRate,
+    hasCustomProductDiscounts,
     totalBikes,
     totalCartons,
     totalCbm,

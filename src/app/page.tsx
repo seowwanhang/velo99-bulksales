@@ -43,6 +43,12 @@ export default async function HomePage() {
     isNew: p.isNew,
     isPreOrder: p.isPreOrder,
     leadTimeDays: p.leadTimeDays,
+    platinumDiscountPct: p.platinumDiscountPct,
+    goldDiscountPct: p.goldDiscountPct,
+    silverDiscountPct: p.silverDiscountPct,
+    standardDiscountPct: p.standardDiscountPct,
+    volumeBonus10Pct: p.volumeBonus10Pct,
+    volumeBonus20Pct: p.volumeBonus20Pct,
     imageUrl: p.imageUrl,
     specs: p.specs,
   }));

@@ -6,8 +6,10 @@ import {
   calculateOrderFinancials,
   DealerTierId,
   formatRM,
+  getProductEffectiveTierRate,
   getResolvedDealerTiers,
   getStockStatus,
+  hasProductCustomDiscounts,
 } from '@/lib/rules';
 
 export interface StoreSettings {
@@ -89,6 +91,12 @@ export interface ProductItem {
   isNew: boolean;
   isPreOrder?: boolean;
   leadTimeDays?: number;
+  platinumDiscountPct?: number | null;
+  goldDiscountPct?: number | null;
+  silverDiscountPct?: number | null;
+  standardDiscountPct?: number | null;
+  volumeBonus10Pct?: number | null;
+  volumeBonus20Pct?: number | null;
   imageUrl: string;
   specs: string;
 }
@@ -302,6 +310,12 @@ export function StorefrontClient({
         unitsPerCarton: l.product.unitsPerCarton,
         isBicycle: l.product.isBicycle,
         cbm: l.product.cbm,
+        platinumDiscountPct: l.product.platinumDiscountPct,
+        goldDiscountPct: l.product.goldDiscountPct,
+        silverDiscountPct: l.product.silverDiscountPct,
+        standardDiscountPct: l.product.standardDiscountPct,
+        volumeBonus10Pct: l.product.volumeBonus10Pct,
+        volumeBonus20Pct: l.product.volumeBonus20Pct,
       })),
       tierId: activeTierId,
       fulfillment,
@@ -1183,7 +1197,8 @@ export function StorefrontClient({
                   }}
                 >
                   {preOrderProducts.map((p) => {
-                    const netPrice = Number((p.unitPrice * (1 - activeTier.discountRate)).toFixed(2));
+                    const effectiveRate = getProductEffectiveTierRate(p, activeTierId, settings);
+                    const netPrice = Number((p.unitPrice * (1 - effectiveRate)).toFixed(2));
                     const leadDays = p.leadTimeDays ?? 30;
                     return (
                       <div
@@ -1250,7 +1265,7 @@ export function StorefrontClient({
                         >
                           <div>
                             <strong className="mono" style={{ color: 'var(--primary)' }}>
-                              {formatRM(activeTier.discountRate > 0 ? netPrice : p.unitPrice)}
+                              {formatRM(effectiveRate > 0 ? netPrice : p.unitPrice)}
                             </strong>
                             <div style={{ fontSize: '0.68rem', color: 'var(--ink-muted)' }}>
                               {p.unitsPerCarton} unit(s)/ctn
@@ -1485,7 +1500,12 @@ export function StorefrontClient({
               ) : null}
               {filteredProducts.map((p) => {
                 const status = getStockStatus(p.stock, p.minStock);
-                const netPrice = Number((p.unitPrice * (1 - activeTier.discountRate)).toFixed(2));
+                const effectiveRate = getProductEffectiveTierRate(p, activeTierId, settings);
+                const netPrice = Number((p.unitPrice * (1 - effectiveRate)).toFixed(2));
+                const bonus10Pct =
+                  p.volumeBonus10Pct !== null && p.volumeBonus10Pct !== undefined
+                    ? p.volumeBonus10Pct
+                    : (settings.volumeBonus10Pct ?? 2);
                 const qtyVal = qtyDraft[p.id] ?? 1;
                 const inCart = cart.find((c) => c.productId === p.id)?.qty || 0;
                 const leadDays = p.leadTimeDays ?? 30;
@@ -1569,7 +1589,7 @@ export function StorefrontClient({
                             / carton
                           </span>
                         </div>
-                        {activeTier.discountRate > 0 ? (
+                        {effectiveRate > 0 ? (
                           <div
                             style={{
                               fontSize: '0.76rem',
@@ -1578,12 +1598,16 @@ export function StorefrontClient({
                               marginTop: 2,
                             }}
                           >
-                            Your {activeTier.label} Net:{' '}
+                            Your {activeTier.label} Net ({Math.round(effectiveRate * 100)}% OFF):{' '}
                             <span className="mono">{formatRM(netPrice)}</span>
+                          </div>
+                        ) : bonus10Pct > 0 ? (
+                          <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', marginTop: 2 }}>
+                            Order 10+ bikes for +{bonus10Pct}% volume bonus
                           </div>
                         ) : (
                           <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', marginTop: 2 }}>
-                            Order 10+ bikes for +2% volume bonus
+                            Fixed Nett Wholesale Price
                           </div>
                         )}
                       </div>
@@ -1866,21 +1890,39 @@ export function StorefrontClient({
                           <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
                             {product.sku} &bull; {(product.cbm * qty).toFixed(2)} m&sup3;
                           </div>
-                          {product.isPreOrder && (
-                            <span
-                              style={{
-                                display: 'inline-block',
-                                marginTop: 3,
-                                background: '#ede9fe',
-                                color: '#6d28d9',
-                                fontSize: '0.68rem',
-                                fontWeight: 800,
-                                padding: '1px 6px',
-                                borderRadius: 4,
-                              }}
-                            >
-                              PRE-ORDER &bull; Est. {product.leadTimeDays ?? 30}d
-                            </span>
+                          {(product.isPreOrder || hasProductCustomDiscounts(product)) && (
+                            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 3 }}>
+                              {product.isPreOrder && (
+                                <span
+                                  style={{
+                                    display: 'inline-block',
+                                    background: '#ede9fe',
+                                    color: '#6d28d9',
+                                    fontSize: '0.68rem',
+                                    fontWeight: 800,
+                                    padding: '1px 6px',
+                                    borderRadius: 4,
+                                  }}
+                                >
+                                  PRE-ORDER &bull; Est. {product.leadTimeDays ?? 30}d
+                                </span>
+                              )}
+                              {hasProductCustomDiscounts(product) && (
+                                <span
+                                  style={{
+                                    display: 'inline-block',
+                                    background: '#fef3c7',
+                                    color: '#92400e',
+                                    fontSize: '0.68rem',
+                                    fontWeight: 800,
+                                    padding: '1px 6px',
+                                    borderRadius: 4,
+                                  }}
+                                >
+                                  Custom SKU Rate ({Math.round(getProductEffectiveTierRate(product, activeTierId, settings) * 100)}% OFF)
+                                </span>
+                              )}
+                            </div>
                           )}
                         </div>
                         <div style={{ textAlign: 'right' }}>
@@ -2692,7 +2734,10 @@ export function StorefrontClient({
                 <div>
                   Your Net Price:{' '}
                   <strong className="mono" style={{ color: 'var(--accent)' }}>
-                    {formatRM(inspectProduct.unitPrice * (1 - activeTier.discountRate))}
+                    {formatRM(
+                      inspectProduct.unitPrice *
+                        (1 - getProductEffectiveTierRate(inspectProduct, activeTierId, settings))
+                    )}
                   </strong>
                 </div>
               </div>
