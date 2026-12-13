@@ -110,9 +110,15 @@ model Product {
   stock          Int             @default(0)
   minStock       Int             @default(8)
   isNew          Boolean         @default(false)
-  isPreOrder     Boolean         @default(false)
-  leadTimeDays   Int             @default(30)
-  active         Boolean         @default(true)
+  isPreOrder          Boolean         @default(false)
+  leadTimeDays        Int             @default(30)
+  platinumDiscountPct Float?
+  goldDiscountPct     Float?
+  silverDiscountPct   Float?
+  standardDiscountPct Float?
+  volumeBonus10Pct    Float?
+  volumeBonus20Pct    Float?
+  active              Boolean         @default(true)
   imageUrl       String          @default("/images/bike-mtb.jpg")
   specs          String          @default("")
   createdAt      DateTime        @default(now())
