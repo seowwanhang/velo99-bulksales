@@ -19,7 +19,7 @@ export default async function HomePage() {
     }),
     prisma.product.findMany({
       where: { active: true },
-      orderBy: [{ isNew: 'desc' }, { createdAt: 'desc' }],
+      orderBy: [{ isNew: 'desc' }, { updatedAt: 'desc' }],
       include: { category: { select: { id: true, slug: true, name: true } } },
     }),
     prisma.faqItem.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } }),

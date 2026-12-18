@@ -174,6 +174,35 @@ export async function PUT(req: Request) {
   }
 }
 
+export async function PATCH(req: Request) {
+  const admin = await requireAdmin();
+  if (!admin) return NextResponse.json({ error: 'Admin access required.' }, { status: 403 });
+
+  try {
+    const b = await req.json();
+    if (b.action === 'clear_all_new') {
+      const res = await prisma.product.updateMany({
+        where: { isNew: true },
+        data: { isNew: false },
+      });
+      return NextResponse.json({ ok: true, cleared: res.count });
+    }
+
+    if (b.action === 'toggle_new' && b.id) {
+      const product = await prisma.product.update({
+        where: { id: String(b.id) },
+        data: { isNew: Boolean(b.isNew) },
+        include: { category: { select: { id: true, name: true, slug: true } } },
+      });
+      return NextResponse.json({ ok: true, product });
+    }
+
+    return NextResponse.json({ error: 'Invalid PATCH action.' }, { status: 400 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to update New Arrival status.' }, { status: 400 });
+  }
+}
+
 export async function DELETE(req: Request) {
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ error: 'Admin access required.' }, { status: 403 });

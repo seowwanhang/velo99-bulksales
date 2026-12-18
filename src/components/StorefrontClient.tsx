@@ -371,7 +371,7 @@ export function StorefrontClient({
   }, [products, activeCategoryId, newOnly, preOrderOnly, inStockOnly, searchQuery, sortBy]);
 
   const newArrivals = useMemo(
-    () => products.filter((p) => p.isNew && !p.isPreOrder).slice(0, 6),
+    () => products.filter((p) => p.isNew && !p.isPreOrder),
     [products]
   );
   const preOrderProducts = useMemo(

@@ -220,6 +220,52 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
     }
   }
 
+  async function clearAllNewArrivals() {
+    const newCount = products.filter((p) => p.isNew).length;
+    if (newCount === 0) {
+      toast('No products are currently marked as New Arrival.', 'info');
+      return;
+    }
+    if (
+      !confirm(
+        `Remove the "New Arrival" flag from all ${newCount} product(s)?\n\nYou can then mark freshly restocked bikes as New Arrival to feature them at the top of the first page.`
+      )
+    )
+      return;
+    const res = await fetch('/api/admin/products', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'clear_all_new' }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      toast(`Cleared New Arrival flag from ${data.cleared ?? newCount} product(s)!`, 'success');
+      loadAll();
+    } else {
+      toast('Failed to clear New Arrivals.', 'error');
+    }
+  }
+
+  async function toggleProductNew(p: any) {
+    const nextIsNew = !p.isNew;
+    const res = await fetch('/api/admin/products', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'toggle_new', id: p.id, isNew: nextIsNew }),
+    });
+    if (res.ok) {
+      toast(
+        nextIsNew
+          ? `${p.sku} marked as New Arrival — now featured at the top of the first page!`
+          : `${p.sku} removed from New Arrivals.`,
+        nextIsNew ? 'success' : 'info'
+      );
+      loadAll();
+    } else {
+      toast('Failed to update New Arrival status.', 'error');
+    }
+  }
+
   async function saveCategory(e: React.FormEvent) {
     e.preventDefault();
     const isNew = !editingCategory.id;
@@ -766,6 +812,15 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                   <p>Add, edit, upload photos, or adjust prices and stock live.</p>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    disabled={products.filter((p) => p.isNew).length === 0}
+                    onClick={clearAllNewArrivals}
+                    title="Remove the New Arrival badge from all products so freshly restocked items can be featured first"
+                  >
+                    Clear All New Arrivals ({products.filter((p) => p.isNew).length})
+                  </button>
                   <a
                     href="/api/admin/products/csv"
                     download="velo99-bicycle-catalog.csv"
@@ -876,6 +931,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                   onChange={(e) => setProductStockFilter(e.target.value)}
                 >
                   <option value="all">All Stock / Types</option>
+                  <option value="NEW_ARRIVAL">New Arrivals Only</option>
                   <option value="PREORDER">Pre-Order Only</option>
                   <option value="CUSTOM_DISCOUNT">Custom Discount Only</option>
                   <option value="CRITICAL">CRITICAL Only</option>
@@ -917,6 +973,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                         if (productCatFilter !== 'all' && p.categoryId !== productCatFilter)
                           return false;
                         const st = getStockStatus(p.stock, p.minStock);
+                        if (productStockFilter === 'NEW_ARRIVAL' && !p.isNew) return false;
                         if (productStockFilter === 'PREORDER' && !p.isPreOrder) return false;
                         if (
                           productStockFilter === 'CUSTOM_DISCOUNT' &&
@@ -925,6 +982,7 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                           return false;
                         if (
                           productStockFilter !== 'all' &&
+                          productStockFilter !== 'NEW_ARRIVAL' &&
                           productStockFilter !== 'PREORDER' &&
                           productStockFilter !== 'CUSTOM_DISCOUNT' &&
                           st !== productStockFilter
@@ -1015,6 +1073,18 @@ export function AdminCmsClient({ initialUser }: { initialUser: SessionUser | nul
                           </td>
                           <td>
                             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className={p.isNew ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+                                onClick={() => toggleProductNew(p)}
+                                title={
+                                  p.isNew
+                                    ? 'Click to remove from New Arrivals'
+                                    : 'Click to mark as New Arrival (appears at top of first page)'
+                                }
+                              >
+                                {p.isNew ? '★ New' : '+ New'}
+                              </button>
                               <button
                                 type="button"
                                 className="btn btn-secondary btn-sm"
